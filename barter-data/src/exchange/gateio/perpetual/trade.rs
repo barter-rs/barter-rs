@@ -85,7 +85,7 @@ impl<InstrumentKey: Clone> From<(ExchangeId, InstrumentKey, GateioFuturesTrades)
                     kind: PublicTrade {
                         id: trade.id.to_string(),
                         price: trade.price,
-                        amount: trade.amount,
+                        amount: trade.amount.abs(),
                         side: if trade.amount.is_sign_positive() {
                             Side::Buy
                         } else {
@@ -132,5 +132,39 @@ mod tests {
 
             serde_json::from_str::<GateioFuturesTrades>(input).unwrap();
         }
+    }
+
+    #[test]
+    fn test_gateio_futures_sell_trade_amount_is_positive() {
+        let input = r#"
+        {
+          "channel": "futures.trades",
+          "event": "update",
+          "time": 1541503698,
+          "result": [
+            {
+              "size": -108,
+              "id": 27753479,
+              "create_time": 1545136464,
+              "create_time_ms": 1545136464123,
+              "price": "96.4",
+              "contract": "ETH_USDT_QUARTERLY_20201225"
+            }
+          ]
+        }"#;
+        let trades: GateioFuturesTrades = serde_json::from_str(input).unwrap();
+        let market = MarketIter::<(), PublicTrade>::from((
+            ExchangeId::GateioFuturesUsd,
+            (),
+            trades,
+        ));
+        let events: Vec<_> = market
+            .0
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].kind.side, Side::Sell);
+        assert_eq!(events[0].kind.amount, 108.0);
     }
 }
